@@ -1,0 +1,16 @@
+# Local development override — exposes PostgreSQL and Redis to localhost
+# for running Maven, local backend processes, or database inspection tools.
+#
+# Usage:
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
+#
+# Do NOT use this override on publicly reachable production hosts.
+
+services:
+  postgres:
+    ports:
+      - "${DB_PORT:-5432}:5432"
+
+  redis:
+    ports:
+      - "${REDIS_PORT:-6379}:6379"

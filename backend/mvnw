@@ -1,0 +1,50 @@
+#!/bin/sh
+# Tomato Live Maven Wrapper (POSIX / Linux / macOS / Docker)
+# Downloads the Maven version specified in .mvn/wrapper/maven-wrapper.properties if not cached.
+set -eu
+
+SCRIPT_DIR="$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)"
+PROPS_FILE="$SCRIPT_DIR/.mvn/wrapper/maven-wrapper.properties"
+
+if [ ! -f "$PROPS_FILE" ]; then
+  echo "ERROR: Missing $PROPS_FILE" >&2
+  exit 1
+fi
+
+DIST_URL="$(sed -n 's/^distributionUrl=//p' "$PROPS_FILE" | tr -d '\r' | head -n 1)"
+if [ -z "$DIST_URL" ]; then
+  echo "ERROR: distributionUrl not found in $PROPS_FILE" >&2
+  exit 1
+fi
+
+ARCHIVE_NAME="$(basename "$DIST_URL")"
+MAVEN_DIR_NAME="${ARCHIVE_NAME%-bin.zip}"
+MAVEN_USER_HOME="${MAVEN_USER_HOME:-$HOME/.m2}"
+DIST_DIR="$MAVEN_USER_HOME/wrapper/dists/$MAVEN_DIR_NAME"
+MVN_BIN="$DIST_DIR/$MAVEN_DIR_NAME/bin/mvn"
+
+if [ ! -x "$MVN_BIN" ]; then
+  mkdir -p "$DIST_DIR"
+  TMP_ZIP="$DIST_DIR/$ARCHIVE_NAME"
+  echo "Downloading $DIST_URL ..." >&2
+  if command -v curl >/dev/null 2>&1; then
+    curl -fsSL "$DIST_URL" -o "$TMP_ZIP"
+  elif command -v wget >/dev/null 2>&1; then
+    wget -q "$DIST_URL" -O "$TMP_ZIP"
+  else
+    echo "ERROR: Neither curl nor wget is available to download Maven." >&2
+    exit 1
+  fi
+  if command -v unzip >/dev/null 2>&1; then
+    unzip -q -o "$TMP_ZIP" -d "$DIST_DIR"
+  elif command -v jar >/dev/null 2>&1; then
+    (cd "$DIST_DIR" && jar xf "$TMP_ZIP")
+  else
+    echo "ERROR: Neither unzip nor jar is available to extract Maven." >&2
+    exit 1
+  fi
+  rm -f "$TMP_ZIP"
+  chmod +x "$MVN_BIN"
+fi
+
+exec "$MVN_BIN" "$@"

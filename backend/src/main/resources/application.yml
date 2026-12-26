@@ -1,0 +1,193 @@
+server:
+  port: ${SERVER_PORT:8080}
+  # Respect X-Forwarded-* headers when running behind NGINX
+  forward-headers-strategy: framework
+
+spring:
+  application:
+    name: tomato-live-backend
+
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:tomato_live}
+    username: ${DB_USER:tomato}
+    password: ${DB_PASSWORD:tomato_dev_password}
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size: ${DB_POOL_MAX_SIZE:20}
+      minimum-idle: ${DB_POOL_MIN_IDLE:5}
+      connection-timeout: 10000
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      # Flyway owns schema changes; Hibernate only validates what Flyway created
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: false
+    validate-on-migrate: true
+
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      timeout: 3s
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: always
+      probes:
+        enabled: true
+  health:
+    db:
+      enabled: true
+    redis:
+      enabled: true
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /docs
+    operations-sorter: method
+    tags-sorter: alpha
+
+logging:
+  level:
+    root: INFO
+    com.tomatolive: ${APP_LOG_LEVEL:INFO}
+    org.flywaydb: INFO
+
+app:
+  jwt:
+    # Must be at least 32 UTF-8 bytes for HS256; always override via JWT_SECRET env var
+    secret: ${JWT_SECRET}
+    expiration-seconds: ${JWT_EXPIRATION_SECONDS:86400}
+    issuer: ${JWT_ISSUER:tomato-live}
+
+  admin:
+    bootstrap:
+      email: ${BOOTSTRAP_ADMIN_EMAIL:}
+      password: ${BOOTSTRAP_ADMIN_PASSWORD:}
+      full-name: ${BOOTSTRAP_ADMIN_FULL_NAME:Tomato Live Admin}
+
+  eval:
+    # Feature flag controlling POST /api/eval/actors (disabled by default)
+    enabled: ${EVAL_MODE_ENABLED:false}
+
+  payment:
+    webhook:
+      # Never hardcode secrets in source code; provide via PAYMENT_WEBHOOK_SECRET env var
+      secret: ${PAYMENT_WEBHOOK_SECRET}
+      # 0 disables clock-skew rejection so synthetic evaluator timestamps pass; set e.g. 300 in prod
+      max-age-seconds: ${PAYMENT_WEBHOOK_MAX_AGE_SECONDS:0}
+      # MAJOR (e.g., 499.00) or MINOR (e.g., 49900 paise)
+      amount-unit: ${PAYMENT_WEBHOOK_AMOUNT_UNIT:MAJOR}
+
+  dispatch:
+    worker-enabled: ${DISPATCH_WORKER_ENABLED:true}
+    outbox-relay-enabled: ${DISPATCH_OUTBOX_RELAY_ENABLED:true}
+    scheduling-enabled: ${DISPATCH_SCHEDULING_ENABLED:true}
+    offer-batch-size: ${DISPATCH_OFFER_BATCH_SIZE:3}
+    radius-km: ${DISPATCH_RADIUS_KM:5.0}
+    geo-candidate-limit: ${DISPATCH_GEO_CANDIDATE_LIMIT:100}
+    offer-expiry-seconds: ${DISPATCH_OFFER_EXPIRY_SECONDS:30}
+    rider-offline-seconds: ${DISPATCH_RIDER_OFFLINE_SECONDS:60}
+    location-future-skew-seconds: ${DISPATCH_LOCATION_FUTURE_SKEW_SECONDS:5}
+    attention-retry-threshold: ${DISPATCH_ATTENTION_RETRY_THRESHOLD:10}
+    stream-key: ${DISPATCH_STREAM_KEY:stream:dispatch:orders}
+    consumer-group: ${DISPATCH_CONSUMER_GROUP:dispatch-workers}
+    consumer-concurrency: ${DISPATCH_CONSUMER_CONCURRENCY:4}
+    retry-jitter-max-ms: ${DISPATCH_RETRY_JITTER_MAX_MS:1000}
+
+  tracking:
+    heartbeat-seconds: ${TRACKING_HEARTBEAT_SECONDS:15}
+    emitter-timeout-ms: ${TRACKING_EMITTER_TIMEOUT_MS:1800000}
+    write-timeout-ms: ${TRACKING_WRITE_TIMEOUT_MS:10000}
+    subscribe-ack-timeout-ms: ${TRACKING_SUBSCRIBE_ACK_TIMEOUT_MS:2000}
+    degraded-resync-seconds: ${TRACKING_DEGRADED_RESYNC_SECONDS:15}
+    max-emitters-per-order: ${TRACKING_MAX_EMITTERS_PER_ORDER:10}
+    max-total-emitters: ${TRACKING_MAX_TOTAL_EMITTERS:5000}
+    mailbox-capacity: ${TRACKING_MAILBOX_CAPACITY:32}
+    writer-core-threads: ${TRACKING_WRITER_CORE_THREADS:4}
+    writer-max-threads: ${TRACKING_WRITER_MAX_THREADS:8}
+    writer-queue-capacity: ${TRACKING_WRITER_QUEUE_CAPACITY:2000}
+    milestone-max-len: ${TRACKING_MILESTONE_MAX_LEN:100}
+    milestone-ttl-seconds: ${TRACKING_MILESTONE_TTL_SECONDS:86400}
+    location-ttl-seconds: ${TRACKING_LOCATION_TTL_SECONDS:7200}
+    road-factor: ${TRACKING_ROAD_FACTOR:1.3}
+    avg-speed-kmh: ${TRACKING_AVG_SPEED_KMH:25.0}
+    prep-buffer-seconds: ${TRACKING_PREP_BUFFER_SECONDS:900}
+    search-buffer-seconds: ${TRACKING_SEARCH_BUFFER_SECONDS:300}
+    pickup-buffer-seconds: ${TRACKING_PICKUP_BUFFER_SECONDS:120}
+    eta-min-move-meters: ${TRACKING_ETA_MIN_MOVE_METERS:100.0}
+    eta-min-interval-seconds: ${TRACKING_ETA_MIN_INTERVAL_SECONDS:15}
+
+  support:
+    # MOCK (default, zero external calls) or OPENAI (requires OPENAI_API_KEY and OPENAI_MODEL)
+    provider: ${SUPPORT_PROVIDER:MOCK}
+    max-tool-rounds: ${SUPPORT_MAX_TOOL_ROUNDS:4}
+    max-tool-calls: ${SUPPORT_MAX_TOOL_CALLS:8}
+    openai:
+      base-url: ${SUPPORT_OPENAI_BASE_URL:https://api.openai.com}
+      api-key: ${OPENAI_API_KEY:}
+      # Intentionally blank; must be explicitly configured when SUPPORT_PROVIDER=OPENAI
+      model: ${OPENAI_MODEL:}
+      connect-timeout-ms: ${SUPPORT_OPENAI_CONNECT_TIMEOUT_MS:3000}
+      read-timeout-ms: ${SUPPORT_OPENAI_READ_TIMEOUT_MS:10000}
+      total-timeout-ms: ${SUPPORT_OPENAI_TOTAL_TIMEOUT_MS:20000}
+      max-output-tokens: ${SUPPORT_OPENAI_MAX_OUTPUT_TOKENS:400}
+      # Optional; omitted by default and automatically omitted for reasoning models (o1/o3/o4/gpt-5)
+      temperature: ${SUPPORT_OPENAI_TEMPERATURE:}
+    rate-limit:
+      max-requests: ${SUPPORT_RATE_LIMIT_MAX_REQUESTS:20}
+      window-seconds: ${SUPPORT_RATE_LIMIT_WINDOW_SECONDS:60}
+      # Per-instance fallback cap when Redis is unavailable (NOT globally consistent across replicas)
+      degraded-max-per-instance: ${SUPPORT_RATE_LIMIT_DEGRADED_MAX_PER_INSTANCE:5}
+      fail-open-on-redis-error: ${SUPPORT_RATE_LIMIT_FAIL_OPEN_ON_REDIS_ERROR:true}
+    delay:
+      # Operational heuristics only — NOT guaranteed SLAs
+      payment-pending-seconds: ${SUPPORT_DELAY_PAYMENT_PENDING_SECONDS:180}
+      payment-processing-seconds: ${SUPPORT_DELAY_PAYMENT_PROCESSING_SECONDS:180}
+      accept-seconds: ${SUPPORT_DELAY_ACCEPT_SECONDS:300}
+      prep-seconds: ${SUPPORT_DELAY_PREP_SECONDS:1200}
+      assignment-seconds: ${SUPPORT_DELAY_ASSIGNMENT_SECONDS:180}
+      pickup-seconds: ${SUPPORT_DELAY_PICKUP_SECONDS:600}
+      transit-factor: ${SUPPORT_DELAY_TRANSIT_FACTOR:1.5}
+      transit-min-seconds: ${SUPPORT_DELAY_TRANSIT_MIN_SECONDS:900}
+      rider-stale-seconds: ${SUPPORT_DELAY_RIDER_STALE_SECONDS:60}
+      unknown-seconds: ${SUPPORT_DELAY_UNKNOWN_SECONDS:2700}
+
+  email:
+    # DISABLED (default, zero external calls) or BREVO (requires BREVO_API_KEY and BREVO_SENDER_EMAIL)
+    provider: ${EMAIL_PROVIDER:DISABLED}
+    verification-token-ttl-seconds: ${EMAIL_VERIFICATION_TOKEN_TTL_SECONDS:1800}
+    otp-ttl-seconds: ${EMAIL_OTP_TTL_SECONDS:300}
+    otp-max-attempts: ${EMAIL_OTP_MAX_ATTEMPTS:5}
+    public-base-url: ${APP_PUBLIC_BASE_URL:http://localhost:8081}
+    brevo:
+      base-url: ${BREVO_BASE_URL:https://api.brevo.com}
+      api-key: ${BREVO_API_KEY:}
+      sender-email: ${BREVO_SENDER_EMAIL:}
+      sender-name: ${BREVO_SENDER_NAME:Tomato Live}
+      connect-timeout-ms: ${BREVO_CONNECT_TIMEOUT_MS:3000}
+      read-timeout-ms: ${BREVO_READ_TIMEOUT_MS:8000}
+    resend-rate-limit:
+      max-per-ip: ${EMAIL_RESEND_MAX_PER_IP:10}
+      max-per-email: ${EMAIL_RESEND_MAX_PER_EMAIL:3}
+      window-seconds: ${EMAIL_RESEND_WINDOW_SECONDS:900}
+
+  rider:
+    default-max-capacity: ${RIDER_DEFAULT_MAX_CAPACITY:1}

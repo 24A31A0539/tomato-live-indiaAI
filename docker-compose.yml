@@ -1,0 +1,131 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: tomato-live-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME:-tomato_live}
+      POSTGRES_USER: ${DB_USER:-tomato}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-tomato_dev_password}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-tomato} -d ${DB_NAME:-tomato_live}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: tomato-live-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: tomato-live-backend
+    restart: unless-stopped
+    environment:
+      SERVER_PORT: 8080
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME:-tomato_live}
+      DB_USER: ${DB_USER:-tomato}
+      DB_PASSWORD: ${DB_PASSWORD:-tomato_dev_password}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      APP_LOG_LEVEL: ${APP_LOG_LEVEL:-INFO}
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_EXPIRATION_SECONDS: ${JWT_EXPIRATION_SECONDS:-86400}
+      JWT_ISSUER: ${JWT_ISSUER:-tomato-live}
+      BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-}
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-}
+      BOOTSTRAP_ADMIN_FULL_NAME: ${BOOTSTRAP_ADMIN_FULL_NAME:-Tomato Live Admin}
+      EVAL_MODE_ENABLED: ${EVAL_MODE_ENABLED:-false}
+      PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET}
+      PAYMENT_WEBHOOK_MAX_AGE_SECONDS: ${PAYMENT_WEBHOOK_MAX_AGE_SECONDS:-0}
+      PAYMENT_WEBHOOK_AMOUNT_UNIT: ${PAYMENT_WEBHOOK_AMOUNT_UNIT:-MAJOR}
+      DISPATCH_WORKER_ENABLED: ${DISPATCH_WORKER_ENABLED:-true}
+      DISPATCH_OUTBOX_RELAY_ENABLED: ${DISPATCH_OUTBOX_RELAY_ENABLED:-true}
+      DISPATCH_OFFER_BATCH_SIZE: ${DISPATCH_OFFER_BATCH_SIZE:-3}
+      DISPATCH_RADIUS_KM: ${DISPATCH_RADIUS_KM:-5.0}
+      DISPATCH_OFFER_EXPIRY_SECONDS: ${DISPATCH_OFFER_EXPIRY_SECONDS:-30}
+      DISPATCH_RIDER_OFFLINE_SECONDS: ${DISPATCH_RIDER_OFFLINE_SECONDS:-60}
+      DISPATCH_CONSUMER_CONCURRENCY: ${DISPATCH_CONSUMER_CONCURRENCY:-4}
+      DISPATCH_RETRY_JITTER_MAX_MS: ${DISPATCH_RETRY_JITTER_MAX_MS:-1000}
+      SUPPORT_PROVIDER: ${SUPPORT_PROVIDER:-MOCK}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-}
+      SUPPORT_OPENAI_BASE_URL: ${SUPPORT_OPENAI_BASE_URL:-https://api.openai.com}
+      SUPPORT_OPENAI_CONNECT_TIMEOUT_MS: ${SUPPORT_OPENAI_CONNECT_TIMEOUT_MS:-3000}
+      SUPPORT_OPENAI_READ_TIMEOUT_MS: ${SUPPORT_OPENAI_READ_TIMEOUT_MS:-10000}
+      SUPPORT_OPENAI_TOTAL_TIMEOUT_MS: ${SUPPORT_OPENAI_TOTAL_TIMEOUT_MS:-20000}
+      SUPPORT_OPENAI_MAX_OUTPUT_TOKENS: ${SUPPORT_OPENAI_MAX_OUTPUT_TOKENS:-400}
+      SUPPORT_OPENAI_TEMPERATURE: ${SUPPORT_OPENAI_TEMPERATURE:-}
+      SUPPORT_MAX_TOOL_ROUNDS: ${SUPPORT_MAX_TOOL_ROUNDS:-4}
+      SUPPORT_MAX_TOOL_CALLS: ${SUPPORT_MAX_TOOL_CALLS:-8}
+      SUPPORT_RATE_LIMIT_MAX_REQUESTS: ${SUPPORT_RATE_LIMIT_MAX_REQUESTS:-20}
+      SUPPORT_RATE_LIMIT_WINDOW_SECONDS: ${SUPPORT_RATE_LIMIT_WINDOW_SECONDS:-60}
+      SUPPORT_RATE_LIMIT_DEGRADED_MAX_PER_INSTANCE: ${SUPPORT_RATE_LIMIT_DEGRADED_MAX_PER_INSTANCE:-5}
+      SUPPORT_RATE_LIMIT_FAIL_OPEN_ON_REDIS_ERROR: ${SUPPORT_RATE_LIMIT_FAIL_OPEN_ON_REDIS_ERROR:-true}
+      EMAIL_PROVIDER: ${EMAIL_PROVIDER:-DISABLED}
+      BREVO_API_KEY: ${BREVO_API_KEY:-}
+      BREVO_SENDER_EMAIL: ${BREVO_SENDER_EMAIL:-}
+      BREVO_SENDER_NAME: ${BREVO_SENDER_NAME:-Tomato Live}
+      BREVO_BASE_URL: ${BREVO_BASE_URL:-https://api.brevo.com}
+      BREVO_CONNECT_TIMEOUT_MS: ${BREVO_CONNECT_TIMEOUT_MS:-3000}
+      BREVO_READ_TIMEOUT_MS: ${BREVO_READ_TIMEOUT_MS:-8000}
+      APP_PUBLIC_BASE_URL: ${APP_PUBLIC_BASE_URL:-http://localhost:8081}
+      EMAIL_VERIFICATION_TOKEN_TTL_SECONDS: ${EMAIL_VERIFICATION_TOKEN_TTL_SECONDS:-1800}
+      EMAIL_OTP_TTL_SECONDS: ${EMAIL_OTP_TTL_SECONDS:-300}
+      EMAIL_OTP_MAX_ATTEMPTS: ${EMAIL_OTP_MAX_ATTEMPTS:-5}
+      EMAIL_RESEND_MAX_PER_IP: ${EMAIL_RESEND_MAX_PER_IP:-10}
+      EMAIL_RESEND_MAX_PER_EMAIL: ${EMAIL_RESEND_MAX_PER_EMAIL:-3}
+      EMAIL_RESEND_WINDOW_SECONDS: ${EMAIL_RESEND_WINDOW_SECONDS:-900}
+      RIDER_DEFAULT_MAX_CAPACITY: ${RIDER_DEFAULT_MAX_CAPACITY:-1}
+    expose:
+      - "8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/actuator/health | grep -q '\"status\":\"UP\"'"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 25s
+
+  nginx:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: tomato-live-nginx
+    restart: unless-stopped
+    ports:
+      - "${NGINX_PORT:-8081}:80"
+    volumes:
+      - ./infra/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/index.html >/dev/null 2>&1 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+volumes:
+  postgres_data:
+  redis_data:
