@@ -1,0 +1,116 @@
+# Railway gateway. Rendered at container start from environment variables.
+# The resolver plus a variable in proxy_pass re-resolves the backend after it redeploys.
+# Behind Railway's edge TLS ends before NGINX, so pass on the edge's scheme.
+map $http_x_forwarded_proto $public_proto { default $http_x_forwarded_proto; "" $scheme; }
+map $public_proto $public_port { https 443; default 80; }
+
+server {
+    listen ${PORT};
+    listen [::]:${PORT};
+    server_name _;
+    resolver ${NGINX_LOCAL_RESOLVERS} valid=10s;
+    set $backend "${BACKEND_HOST}:${BACKEND_PORT}";
+    absolute_redirect off;
+
+    # Allow reasonable JSON / future image upload sizes
+    client_max_body_size 10m;
+
+    # Built React SPA (served from the same public origin as /api, /docs, /actuator/health)
+    root /usr/share/nginx/html;
+    index index.html;
+
+    # Dedicated Server-Sent Events (SSE) endpoint for live order tracking
+    location ~ ^/api/orders/[^/]+/track$ {
+        proxy_pass http://$backend;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $public_proto;
+        proxy_set_header X-Forwarded-Port $public_port;
+        proxy_set_header Connection "";
+
+        proxy_buffering off;
+        proxy_request_buffering off;
+        proxy_cache off;
+        gzip off;
+        chunked_transfer_encoding on;
+        add_header X-Accel-Buffering no always;
+
+        proxy_connect_timeout 10s;
+        proxy_read_timeout 1800s;
+        proxy_send_timeout 60s;
+    }
+
+    # REST API endpoints
+    location /api/ {
+        proxy_pass http://$backend;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $public_proto;
+        proxy_set_header X-Forwarded-Port $public_port;
+        proxy_set_header Connection "";
+
+        # Keep long-lived SSE connections open without buffering
+        proxy_buffering off;
+        proxy_read_timeout 3600s;
+    }
+
+    # OpenAPI / Swagger UI (/docs -> /swagger-ui/index.html)
+    location = /docs {
+        proxy_pass http://$backend;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $public_proto;
+        proxy_set_header X-Forwarded-Port $public_port;
+    }
+
+    location /swagger-ui/ {
+        proxy_pass http://$backend;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $public_proto;
+        proxy_set_header X-Forwarded-Port $public_port;
+    }
+
+    location /v3/api-docs {
+        proxy_pass http://$backend;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $public_proto;
+        proxy_set_header X-Forwarded-Port $public_port;
+    }
+
+    # Health check endpoint
+    location /actuator/health {
+        proxy_pass http://$backend;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $public_proto;
+        proxy_set_header X-Forwarded-Port $public_port;
+    }
+
+    # Immutable cache for Vite content-hashed static assets
+    location /assets/ {
+        expires 1y;
+        add_header Cache-Control "public, immutable";
+        try_files $uri =404;
+    }
+
+    # Ensure SPA entry HTML is never cached stale across deployments
+    location = /index.html {
+        add_header Cache-Control "no-cache";
+        try_files $uri =404;
+    }
+
+    # React Router SPA fallback (supports direct load/refresh on /login, /orders, /workspace/*)
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+}
