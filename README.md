@@ -6,19 +6,28 @@ Deployment: Railway (managed PostgreSQL and Redis). Local Docker Compose pins it
 
 Live app
 https://imaginative-optimism-production-401d6ecf.up.railway.app
+
+
 Repository 
-https://github.com/24A31A0539/tomato-live-indiaAI |
+https://github.com/24A31A0539/tomato-live-indiaAI 
+
+
 API docs (OpenAPI)
 https://imaginative-optimism-production-401d6ecf.up.railway.app/docs
+
+
 Health
 https://imaginative-optimism-production-401d6ecf.up.railway.app/actuator/health
+
 1. Evaluator Quick Start
-All requests go to the public gateway URL above. Protected endpoints need the actor's JWT: Authorization: Bearer <token>.
+All requests go to the public gateway URL above.
+Protected endpoints need the actor's JWT:
+Authorization: Bearer <JWT>
 The deployment runs with EVAL_MODE_ENABLED=true and PAYMENT_WEBHOOK_SECRET=whsec_aiopen_r2_test.
 1. Create test actors
 BASE=https://imaginative-optimism-production-401d6ecf.up.railway.app
 
-curl -X POST $BASE/api/eval/actors \
+curl -X POST "$BASE/api/eval/actors" \
   -H "Content-Type: application/json" \
   -d '{"riders":3,"restaurants":1,"customers":1,"near":{"lat":12.9716,"lng":77.5946},"rider_capacity":2}'
 Response shape:
@@ -38,30 +47,33 @@ Rider: POST /api/orders/{id}/status to PICKED_UP, then DELIVERED.
 3. Signing a payment webhook
 # Replace the placeholders with the actual order ID and total.
 # Use a unique event ID for every new webhook test.
+# Replace placeholders with the actual order ID and total.
+# Use a unique event ID for every new webhook test.
 BODY='{"id":"evt_unique_001","type":"payment.succeeded","data":{"order_id":"<ORDER_ID>","amount":<ORDER_TOTAL>}}'
+
 T=$(date +%s)
 SIG=$(printf '%s.%s' "$T" "$BODY" | openssl dgst -sha256 -hmac 'whsec_aiopen_r2_test' | sed 's/^.* //')
 
-curl -X POST $BASE/api/payments/webhook \
+curl -X POST "$BASE/api/payments/webhook" \
   -H "Content-Type: application/json" \
   -H "X-Signature: t=$T,v1=$SIG" \
   -d "$BODY"
 Forged signatures are rejected, and a replayed event id is acknowledged without being processed again.
 2. Architecture
 Browser / Evaluator (single public origin)
-       │
+       |
   NGINX Gateway
-   ├── /                   → React SPA
-   ├── /api/orders/*/track → unbuffered SSE proxy
-   └── /api/**, /docs      → Spring Boot backend
-       │
+   |-- /                   -> React SPA
+   |-- /api/orders/*/track -> unbuffered SSE proxy
+   |-- /api/**, /docs      -> Spring Boot backend
+       |
   Spring Boot (modular monolith)
-   ├── identity / eval   → PostgreSQL
-   ├── catalog / order   → PostgreSQL (row locks, outbox, audit history)
-   ├── payment           → PostgreSQL (HMAC verification + dedup)
-   ├── rider / dispatch  → Redis (GEO, Streams, consumer group)
-   ├── tracking (SSE)    → Redis (Pub/Sub + milestone replay stream)
-   └── support (AI)      → read-only PostgreSQL/Redis + LLM provider
+   |-- identity / eval     -> PostgreSQL
+   |-- catalog / order    -> PostgreSQL
+   |-- payment             -> PostgreSQL
+   |-- rider / dispatch   -> Redis
+   |-- tracking (SSE)     -> Redis
+   |-- support (AI)       -> read-only PostgreSQL/Redis + LLM
 Principles
 PostgreSQL is the source of truth for orders, offers, payments and rider capacity. Redis holds high-rate and ephemeral data: locations, queues and event fan-out.
 Dispatch never runs inside an HTTP request. The READY transition writes an outbox event in the same database transaction. A relay publishes it to a Redis Stream, and a consumer group of workers processes it.
@@ -88,7 +100,7 @@ Live tracking
 SSE at GET /api/orders/{id}/track with a watermark, snapshot and replay protocol and Last-Event-ID support. Haversine ETA recomputed as location updates arrive.
 M6
 Payments
-HMAC-SHA256 over "<t>.<raw body>", UNIQUE(event_id) dedup, out-of-order protection, and orders only accepted once paid.
+HMAC-SHA256 over "<timestamp>.<raw body>", UNIQUE(event_id) dedup, out-of-order protection, and orders only accepted once paid.
 M7
 AI support
 POST /api/support/ask answers from read-only, allowlisted tools with ownership enforcement, PII redaction and answer validation against tool data. Delay reasons are assessed for ops and logged internally, never shown to customers.
@@ -112,6 +124,7 @@ Capacity estimate (not a benchmark): 10,000 riders pinging every 5 seconds gener
 If a single Redis node becomes a bottleneck, shard the GEO index by city or zone.
 
 Silent riders stop being eligible after 60s without any explicit event, so crashed apps are handled.
+
 How is the realtime stream kept correct?
 The SSE endpoint takes a watermark, sends a snapshot, then replays anything missed, so no milestone is lost between the snapshot and live events. Milestones (status changes, rider_assigned) are separate from location updates, which are latest-only: older positions are dropped under load instead of queueing. NGINX is configured for unbuffered streaming.
 5. API Summary
@@ -197,13 +210,16 @@ RIDER_DEFAULT_MAX_CAPACITY
 Eval actors use the requested rider_capacity
 The full list is in .env.example.
 7. Run Locally
-cp .env.example .env     # set JWT_SECRET and PAYMENT_WEBHOOK_SECRET
+cp .env.example .env
 docker compose up --build -d
 docker compose logs -f backend
 App: http://localhost:8081, API docs: http://localhost:8081/docs. To expose PostgreSQL and Redis locally, add -f docker-compose.dev.yml.
 8. Testing & Verification
 cd backend
-./mvnw -B package          # Windows: .\mvnw.cmd -B -o package
+.cd backend
+./mvnw -B package
+# Windows
+.\mvnw.cmd -B -o package
 The Maven suite covers unit tests and Spring Security @WebMvcTest slices.
 Concurrency checks were run as external scripts against the running Docker stack: parallel accepts on the same order, rider capacity limits, payment webhook races, a 100-rider / 300-order dispatch run, and live SSE through NGINX.
 The invariants checked: no order assigned to two riders, no rider above capacity, duplicate webhooks processed once.
