@@ -1,4 +1,4 @@
-Tomato Live: Order Dispatch & Live Tracking Backend
+#Tomato Live: Order Dispatch & Live Tracking Backend
 Food delivery backend: order API, async dispatch workers, rider GPS ingestion, realtime tracking (SSE), signed payment webhooks and a grounded AI support assistant. A React frontend is included, but the API is the product.
 Stack: Java 17, Spring Boot 3.3.6, PostgreSQL, Redis (GEO, Streams, Pub/Sub, Lua), Flyway, Spring Security + JWT, Springdoc OpenAPI, React 19 + TypeScript + Vite, Docker Compose, NGINX.
 Deployment: Railway (managed PostgreSQL and Redis). Local Docker Compose pins its own versions in docker-compose.yml.
@@ -44,12 +44,12 @@ Rider: GET /api/riders/{id}/offers, then POST /api/riders/{id}/offers/{offerId}/
 Customer: GET /api/orders/{id}/track (SSE).
 Rider: POST /api/orders/{id}/status to PICKED_UP, then DELIVERED.
 3. Signing a payment webhook
-# Replace the placeholders with the actual order ID and total.
-# Use a unique event ID for every new webhook test.
-# Replace placeholders with the actual order ID and total.
-# Use a unique event ID for every new webhook test.
-# Replace placeholders with the actual order ID and total.
-# Use a unique event ID for every new webhook test.
+Replace the placeholders with the actual order ID and total.
+Use a unique event ID for every new webhook test.
+Replace placeholders with the actual order ID and total.
+Use a unique event ID for every new webhook test.
+Replace placeholders with the actual order ID and total.
+Use a unique event ID for every new webhook test.
 BODY='{"id":"evt_unique_001","type":"payment.succeeded","data":{"order_id":"<ORDER_ID>","amount":<ORDER_TOTAL>}}'
 
 T=$(date +%s)
