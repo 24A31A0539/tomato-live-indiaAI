@@ -21,8 +21,7 @@ https://imaginative-optimism-production-401d6ecf.up.railway.app/actuator/health
 
 1. Evaluator Quick Start
 All requests go to the public gateway URL above.
-Protected endpoints need the actor's JWT:
-Authorization: Bearer <JWT>
+PProtected endpoints need the actor's JWT: Authorization: Bearer
 The deployment runs with EVAL_MODE_ENABLED=true and PAYMENT_WEBHOOK_SECRET=whsec_aiopen_r2_test.
 1. Create test actors
 BASE=https://imaginative-optimism-production-401d6ecf.up.railway.app
@@ -46,6 +45,8 @@ Customer: GET /api/orders/{id}/track (SSE).
 Rider: POST /api/orders/{id}/status to PICKED_UP, then DELIVERED.
 3. Signing a payment webhook
 # Replace the placeholders with the actual order ID and total.
+# Use a unique event ID for every new webhook test.
+# Replace placeholders with the actual order ID and total.
 # Use a unique event ID for every new webhook test.
 # Replace placeholders with the actual order ID and total.
 # Use a unique event ID for every new webhook test.
@@ -99,8 +100,7 @@ M5
 Live tracking
 SSE at GET /api/orders/{id}/track with a watermark, snapshot and replay protocol and Last-Event-ID support. Haversine ETA recomputed as location updates arrive.
 M6
-Payments
-HMAC-SHA256 over "<timestamp>.<raw body>", UNIQUE(event_id) dedup, out-of-order protection, and orders only accepted once paid.
+Payments HMAC-SHA256 over ".", UNIQUE(event_id) dedup,t-of-order protection, and orders only accepted once paid.
 M7
 AI support
 POST /api/support/ask answers from read-only, allowlisted tools with ownership enforcement, PII redaction and answer validation against tool data. Delay reasons are assessed for ops and logged internally, never shown to customers.
